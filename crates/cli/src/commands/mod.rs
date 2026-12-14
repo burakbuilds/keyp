@@ -12,3 +12,4 @@ pub mod remove;
 pub mod run;
 pub mod serve;
 pub mod show;
+pub mod update;

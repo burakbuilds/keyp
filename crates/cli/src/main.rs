@@ -1,4 +1,5 @@
 mod commands;
+mod release;
 mod session;
 
 use std::process::ExitCode;
@@ -10,7 +11,7 @@ use clap::{Parser, Subcommand};
     name = "keyp",
     version,
     about = "Keep your API keys in one place and use them without exposing them",
-    after_help = "To make a request with a saved key, put `keyp run` before curl and leave the key out:\n  keyp run curl https://api.openai.com/v1/models\n\nAdvanced: serve (keys for apps), import (.env files), confirm (Touch ID on or off), init, gui"
+    after_help = "To make a request with a saved key, put `keyp run` before curl and leave the key out:\n  keyp run curl https://api.openai.com/v1/models\n\nAdvanced: serve (keys for apps), import (.env files), confirm (Touch ID on or off), init, gui, update"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -50,6 +51,9 @@ enum Command {
     /// Install or open the desktop app
     #[command(hide = true)]
     Gui(commands::gui::Args),
+    /// Update keyp to the latest release
+    #[command(hide = true, alias = "upgrade")]
+    Update(commands::update::Args),
     #[command(name = "__clipboard", hide = true)]
     Clipboard(commands::clipboard::Args),
 }
@@ -68,6 +72,7 @@ fn main() -> ExitCode {
         Command::Confirm(args) => commands::confirm::run(args),
         Command::Init(args) => commands::init::run(args),
         Command::Gui(args) => commands::gui::run(args),
+        Command::Update(args) => commands::update::run(args),
         Command::Clipboard(args) => commands::clipboard::run(args),
     };
     result.unwrap_or_else(|error| {

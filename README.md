@@ -16,7 +16,7 @@ Windows, in PowerShell:
 irm https://raw.githubusercontent.com/burakbuilds/keyp/main/install.ps1 | iex
 ```
 
-Run the same command again to update. There are prebuilt binaries for macOS (Apple silicon and Intel), Linux x86_64 (glibc 2.35 or newer) and Windows x86_64. Elsewhere, or to build it yourself, use a current stable Rust toolchain:
+`keyp update` gets the latest release. There are prebuilt binaries for macOS (Apple silicon and Intel), Linux x86_64 (glibc 2.35 or newer) and Windows x86_64. Elsewhere, or to build it yourself, use a current stable Rust toolchain:
 
 ```sh
 cargo install --locked --git https://github.com/burakbuilds/keyp keyp

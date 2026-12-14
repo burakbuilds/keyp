@@ -2,14 +2,11 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use keyp_core::Vault;
-use sha2::{Digest, Sha256};
 
-const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+use crate::release::{self, REPOSITORY, VERSION};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -30,9 +27,7 @@ enum Action {
 }
 
 pub fn run(args: Args) -> Result<ExitCode> {
-    let installed = Vault::default_dir()?
-        .join("gui")
-        .join(format!("keyp-gui{}", std::env::consts::EXE_SUFFIX));
+    let installed = installed_path()?;
     match args.action {
         None => launch(&installed)?,
         Some(Action::Install { from }) => {
@@ -40,7 +35,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
                 Some(from) => {
                     fs::read(&from).with_context(|| format!("cannot read {}", from.display()))?
                 }
-                None => download()?,
+                None => download(VERSION)?,
             };
             install(&binary, &installed)?;
             eprintln!("Installed the desktop app; open it with `keyp gui`");
@@ -48,6 +43,12 @@ pub fn run(args: Args) -> Result<ExitCode> {
         Some(Action::Uninstall) => uninstall(&installed)?,
     }
     Ok(ExitCode::SUCCESS)
+}
+
+pub fn installed_path() -> Result<PathBuf> {
+    Ok(Vault::default_dir()?
+        .join("gui")
+        .join(format!("keyp-gui{}", std::env::consts::EXE_SUFFIX)))
 }
 
 fn launch(binary: &Path) -> Result<()> {
@@ -79,7 +80,7 @@ fn launch(binary: &Path) -> Result<()> {
     Ok(())
 }
 
-fn install(binary: &[u8], destination: &Path) -> Result<()> {
+pub fn install(binary: &[u8], destination: &Path) -> Result<()> {
     // The vault directory may not exist yet, so it must be created as private as core does.
     let mut directory = fs::DirBuilder::new();
     directory.recursive(true);
@@ -131,71 +132,21 @@ fn uninstall(binary: &Path) -> Result<()> {
     Ok(())
 }
 
-fn download() -> Result<Vec<u8>> {
+pub fn download(version: &str) -> Result<Vec<u8>> {
     if REPOSITORY.is_empty() {
         bail!(
             "this build of keyp has no download location; {}",
             build_instructions()
         );
     }
-    let Some(target) = release_target() else {
+    let Some(target) = release::target() else {
         bail!(
             "there is no prebuilt desktop app for this platform; {}",
             build_instructions()
         );
     };
-    let asset = format!("keyp-gui-{target}{}", std::env::consts::EXE_SUFFIX);
-    let release = format!(
-        "{}/releases/download/v{VERSION}",
-        REPOSITORY.trim_end_matches('/')
-    );
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(async {
-        let client = reqwest::Client::builder()
-            .https_only(true)
-            .user_agent(concat!("keyp/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(30))
-            .read_timeout(Duration::from_secs(60))
-            .build()?;
-        let sums = fetch(&client, &format!("{release}/SHA256SUMS")).await?;
-        let binary = fetch(&client, &format!("{release}/{asset}")).await?;
-        verify(&binary, &asset, &String::from_utf8_lossy(&sums))?;
-        Ok(binary)
-    })
-}
-
-async fn fetch(client: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
-    let response = client.get(url).send().await?.error_for_status()?;
-    Ok(response.bytes().await?.into())
-}
-
-fn verify(binary: &[u8], asset: &str, sums: &str) -> Result<()> {
-    let expected = sums
-        .lines()
-        .filter_map(|line| line.split_once(char::is_whitespace))
-        .find(|(_, name)| name.trim_start().trim_start_matches('*') == asset)
-        .map(|(digest, _)| digest)
-        .with_context(|| format!("SHA256SUMS has no entry for {asset}"))?;
-    let actual: String = Sha256::digest(binary)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if !expected.eq_ignore_ascii_case(&actual) {
-        bail!("checksum mismatch for {asset}; nothing was installed");
-    }
-    Ok(())
-}
-
-fn release_target() -> Option<&'static str> {
-    match (std::env::consts::ARCH, std::env::consts::OS) {
-        ("aarch64", "macos") => Some("aarch64-apple-darwin"),
-        ("x86_64", "macos") => Some("x86_64-apple-darwin"),
-        ("x86_64", "linux") => Some("x86_64-unknown-linux-gnu"),
-        ("x86_64", "windows") => Some("x86_64-pc-windows-msvc"),
-        _ => None,
-    }
+    let suffix = std::env::consts::EXE_SUFFIX;
+    release::download(version, &format!("keyp-gui-{target}{suffix}"))
 }
 
 fn build_instructions() -> String {
@@ -205,22 +156,4 @@ fn build_instructions() -> String {
          cargo build --release --manifest-path gui/Cargo.toml\n  \
          keyp gui install --from gui/target/release/keyp-gui{suffix}"
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_matching_checksum_is_accepted() {
-        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        let sums = format!(
-            "{digest}  text-mode\n{} *binary-mode\n",
-            digest.to_uppercase()
-        );
-        assert!(verify(b"abc", "text-mode", &sums).is_ok());
-        assert!(verify(b"abc", "binary-mode", &sums).is_ok());
-        assert!(verify(b"abd", "text-mode", &sums).is_err());
-        assert!(verify(b"abc", "text", &sums).is_err());
-    }
 }
