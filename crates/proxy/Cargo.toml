@@ -1,0 +1,21 @@
+[package]
+name = "keyp-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Localhost proxy that adds API keys to requests for keyp"
+
+[dependencies]
+bytes = "1.12.2"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["server", "http1"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
+keyp-core = { version = "0.1.0", path = "../core" }
+percent-encoding = "2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "system-proxy"] }
+subtle = "2"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "net", "macros", "time"] }
+
+[dev-dependencies]
+futures-util = "0.3"
+tokio = { version = "1", features = ["io-util", "sync"] }
