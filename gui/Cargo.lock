@@ -1954,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "keyp-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "age",
  "arboard",
@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "keyp-gui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "keyp-core",
  "rune",
