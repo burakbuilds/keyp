@@ -1,0 +1,31 @@
+[package]
+name = "keyp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository = "https://github.com/burakbuilds/keyp"
+description = "CLI-first API key manager with an encrypted vault and a local proxy"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+keyp-core = { version = "0.1.0", path = "../core" }
+keyp-proxy = { version = "0.1.0", path = "../proxy" }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "system-proxy"] }
+rpassword = "7.5.5"
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "process", "signal", "macros", "net"] }
+url = "2.5.9"
+zeroize = "1.9.2"
+
+[dev-dependencies]
+assert_cmd = "2.2.2"
+predicates = "3.1.4"
+
+[target."cfg(unix)".dependencies]
+libc = "0.2.191"
+
+[target."cfg(windows)".dependencies]
+which = "8.0.7"
