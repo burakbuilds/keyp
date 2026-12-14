@@ -4,19 +4,29 @@ Keep your API keys in one encrypted place. Look them up when you need them, and 
 
 ## Install
 
-Build from source with a current stable Rust toolchain:
+macOS and Linux:
 
 ```sh
-cargo install --locked --path crates/cli
+curl -fsSL https://raw.githubusercontent.com/burakbuilds/keyp/main/install.sh | sh
 ```
 
-On macOS the Keychain treats every unsigned build as a new app and asks for your password again; choose **Always Allow**. If you have a code signing certificate (`security find-identity -v -p codesigning`), sign after each install and the choice survives rebuilds:
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/burakbuilds/keyp/main/install.ps1 | iex
+```
+
+Run the same command again to update. There are prebuilt binaries for macOS (Apple silicon and Intel), Linux x86_64 (glibc 2.35 or newer) and Windows x86_64. Elsewhere, or to build it yourself, use a current stable Rust toolchain:
+
+```sh
+cargo install --locked --git https://github.com/burakbuilds/keyp keyp
+```
+
+The binaries are not signed by Apple, so on macOS the Keychain treats each new version as a new app and asks for your password once; choose **Always Allow**. This prompt comes from macOS and is separate from [`keyp confirm`](#touch-id-prompt). If you build from source and have a code signing certificate, sign after each build and the choice survives:
 
 ```sh
 codesign --force --sign "<identity>" --identifier keyp ~/.cargo/bin/keyp
 ```
-
-This prompt comes from macOS and is separate from [`keyp confirm`](#touch-id-prompt).
 
 ## Keys
 
@@ -131,15 +141,20 @@ Keys are typed at a prompt or piped in, never passed as arguments. `keyp init --
 
 ### Desktop app
 
-Everything works without it. To build and install it from the checkout (add `.exe` on Windows):
+Everything works without it.
+
+```sh
+keyp gui install      # downloads the app for your version and checks its SHA-256
+keyp gui              # open it
+keyp gui uninstall    # remove it
+```
+
+On Linux it needs the Wayland client and xkbcommon libraries. To build it from a checkout instead (add `.exe` on Windows):
 
 ```sh
 cargo build --release --manifest-path gui/Cargo.toml
 keyp gui install --from gui/target/release/keyp-gui
-keyp gui
 ```
-
-Release builds of keyp can instead download the matching app with `keyp gui install`, which checks its SHA-256 before installing it. `keyp gui uninstall` removes it. On Linux it needs the Wayland client and xkbcommon libraries.
 
 ## Security
 
