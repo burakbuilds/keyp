@@ -59,8 +59,11 @@ add_to_path() {
         *) profile="$HOME/.profile" ;;
     esac
     line='export PATH="$HOME/.local/bin:$PATH"'
-    grep -qsF "$line" "$profile" || printf '\n%s\n' "$line" >>"$profile"
-    echo "Added $dir to your PATH in $profile. Open a new terminal to use keyp."
+    if ! grep -qsF "$line" "$profile"; then
+        printf '\n%s\n' "$line" >>"$profile"
+        echo "Added $dir to your PATH in $profile."
+    fi
+    echo "Open a new terminal to use keyp."
 }
 
 fail() {
