@@ -1721,7 +1721,7 @@ dependencies = [
 
 [[package]]
 name = "keyp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1743,7 +1743,7 @@ dependencies = [
 
 [[package]]
 name = "keyp-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "age",
  "arboard",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "keyp-proxy"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "futures-util",
