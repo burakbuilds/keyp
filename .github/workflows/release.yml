@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: x86_64-unknown-linux-gnu
+            # The oldest hosted image, so the binaries also run on older glibc.
+            os: ubuntu-22.04
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      # `keyp gui install` builds its download URL from these two.
+      - name: Check that the tag matches the version and `repository` is set
+        run: |
+          cargo metadata --no-deps --format-version 1 |
+            jq -e --arg tag "$GITHUB_REF_NAME" \
+              '.packages[] | select(.name == "keyp") | "v" + .version == $tag and .repository != null'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev
+      - run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked -p keyp --target "$TARGET"
+      - working-directory: gui
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked --target "$TARGET"
+      - name: Package
+        run: |
+          mkdir dist package
+          suffix=
+          if [[ $RUNNER_OS == Windows ]]; then suffix=.exe; fi
+          cp "target/$TARGET/release/keyp$suffix" LICENSE README.md package/
+          cd package
+          if [[ $RUNNER_OS == Windows ]]; then
+            7z a "../dist/keyp-$TARGET.zip" "keyp$suffix" LICENSE README.md
+          else
+            tar -czf "../dist/keyp-$TARGET.tar.gz" keyp LICENSE README.md
+          fi
+          cp "../gui/target/$TARGET/release/keyp-gui$suffix" "../dist/keyp-gui-$TARGET$suffix"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: sha256sum keyp-* > SHA256SUMS
+        working-directory: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
