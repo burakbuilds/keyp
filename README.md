@@ -39,7 +39,7 @@ keyp edit openai    # paste a new one
 keyp rm openai      # delete it
 ```
 
-`add` recognizes keys from common providers and names them for you. For anything else it asks for a name and the API address, for example `https://api.acme.com`.
+`add` recognizes keys from common providers and names them for you. If you choose the name yourself, it asks before tying the key to a provider. For anything else it asks for a name and the API address, for example `https://api.acme.com`.
 
 The vault is created the first time you add a key.
 

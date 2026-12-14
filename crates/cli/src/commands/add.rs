@@ -139,14 +139,11 @@ pub fn run(args: Args) -> Result<ExitCode> {
     let mut vault = session::open_or_create()?;
     let interactive = !stdin && std::io::stdin().is_terminal();
     let value = session::read_secret("Paste the key: ", stdin)?;
-    let preset = chosen.or_else(|| {
-        settings
-            .url
-            .is_none()
-            .then(|| presets::detect(value.expose()))
-            .flatten()
-    });
-    let name = match name.or_else(|| preset.map(|preset| preset.name.to_owned())) {
+    let detected = (chosen.is_none() && settings.url.is_none())
+        .then(|| presets::detect(value.expose()))
+        .flatten();
+    let unnamed = name.is_none();
+    let name = match name.or_else(|| chosen.or(detected).map(|preset| preset.name.to_owned())) {
         Some(name) => name,
         None if interactive => {
             let name = ask("Name for this key (e.g. acme): ")?;
@@ -161,8 +158,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
             let hint = format!("replace it with `keyp edit {name}`");
             return Err(Error::AlreadyExists(name)).context(hint);
         }
-        let answer = ask(&format!("`{name}` already exists. Replace its key? [y/N] "))?;
-        if !matches!(answer.as_str(), "y" | "Y" | "yes") {
+        if !agrees(&format!("`{name}` already exists. Replace its key?"))? {
             bail!("nothing was changed");
         }
         vault.update(&name, |entry| entry.value = value)?;
@@ -170,6 +166,16 @@ pub fn run(args: Args) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
 
+    // The key alone picks the provider only when no name was given.
+    let preset = match detected {
+        Some(found) if unnamed => Some(found),
+        Some(found) if interactive => agrees(&format!(
+            "This looks like a key for {}. Use it with {}?",
+            found.name, found.base_url
+        ))?
+        .then_some(found),
+        _ => chosen,
+    };
     if preset.is_none() && settings.url.is_none() && interactive {
         let address = ask("API address, e.g. https://api.acme.com (Enter to skip): ")?;
         if !address.is_empty() {
@@ -189,6 +195,12 @@ pub fn run(args: Args) -> Result<ExitCode> {
         Some(address) => eprintln!("Use it: keyp run curl {address}/..."),
         None => eprintln!("Without an API address it can only be shown and copied"),
     }
+    if let Some(found) = detected.filter(|_| preset.is_none() && !interactive) {
+        let provider = found.name;
+        eprintln!(
+            "This looks like a key for {provider}; if it is: keyp edit {name} --preset {provider}"
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -197,6 +209,11 @@ fn ask(question: &str) -> Result<String> {
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer)?;
     Ok(answer.trim().to_owned())
+}
+
+fn agrees(question: &str) -> Result<bool> {
+    let answer = ask(&format!("{question} [y/N] "))?;
+    Ok(matches!(answer.as_str(), "y" | "Y" | "yes"))
 }
 
 /// Reduces whatever was pasted, often a full endpoint from the docs, to the API's origin.

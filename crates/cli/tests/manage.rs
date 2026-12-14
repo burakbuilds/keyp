@@ -127,6 +127,21 @@ fn add_recognizes_a_key_and_names_it() {
 }
 
 #[test]
+fn a_named_key_is_not_tied_to_a_provider_by_its_prefix() {
+    let home = Home::new();
+    home.keyp(&["add", "work", "--stdin"])
+        .write_stdin("sk-proj-test\n")
+        .assert()
+        .success()
+        .stderr(contains("keyp edit work --preset openai"))
+        .stderr(contains("api.openai.com").not());
+
+    let keys = home.list();
+    assert_eq!(keys[0]["env"], "WORK_API_KEY");
+    assert!(keys[0]["target"].is_null());
+}
+
+#[test]
 fn rm_needs_confirmation_and_removes_all_or_nothing() {
     let home = Home::new();
     home.keyp(&["add", "1password"])
