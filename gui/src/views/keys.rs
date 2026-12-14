@@ -16,11 +16,12 @@ const HOST: f32 = 2.5;
 const UPDATED: f32 = 72.0;
 const ACTIONS: f32 = 124.0;
 
-pub fn view(state: &State, k: &Kit) -> El {
+/// `inset` is the width the window buttons take at the left of the header.
+pub fn view(state: &State, k: &Kit, inset: f32) -> El {
     let mut screen = col()
         .w_full()
         .h_full()
-        .child(header(state, k))
+        .child(header(state, k, inset))
         .child(hairline(k));
     screen = if state.items.is_empty() {
         screen.child(empty(k))
@@ -30,7 +31,7 @@ pub fn view(state: &State, k: &Kit) -> El {
     screen.child(hairline(k)).child(footer(state, k))
 }
 
-fn header(state: &State, k: &Kit) -> El {
+fn header(state: &State, k: &Kit, inset: f32) -> El {
     let brand = row()
         .gap(10.0)
         .center_y()
@@ -39,7 +40,8 @@ fn header(state: &State, k: &Kit) -> El {
     let mut header = row()
         .w_full()
         .h(60.0)
-        .px(20.0)
+        .pl((inset + 16.0).max(20.0))
+        .pr(20.0)
         .gap(10.0)
         .center_y()
         .fill(k.c.bg_base)

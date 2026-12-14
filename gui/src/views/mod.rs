@@ -18,7 +18,7 @@ pub fn view(state: &State, cx: &mut Cx<State>) -> El {
         Screen::Unavailable => gate::unavailable(state, &k),
         Screen::Keys => {
             dialogs::mount(state, &k, &mut layer);
-            keys::view(state, &k)
+            keys::view(state, &k, cx.chrome_insets().leading)
         }
     };
     layer.extend(state.toast.as_ref().map(|shown| toast(&k, shown)));
