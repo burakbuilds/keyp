@@ -132,6 +132,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
     // Flags are checked before anything is created or typed.
     let chosen = match (chosen, &settings.url) {
         (None, None) => name.as_deref().and_then(presets::find),
+        (None, Some(url)) => presets::at_root(url),
         (chosen, _) => chosen,
     };
     settings.check(settings.target(chosen.map(Preset::target)).as_ref())?;
@@ -153,7 +154,10 @@ pub fn run(args: Args) -> Result<ExitCode> {
         None => bail!("pass a name: keyp add <name>"),
     };
 
-    if vault.get(&name).is_ok() {
+    if let Ok(current) = vault.get(&name).map(|entry| entry.target.clone()) {
+        if settings.any() {
+            bail!("`{name}` already exists; change it with `keyp edit {name}`");
+        }
         if !interactive {
             let hint = format!("replace it with `keyp edit {name}`");
             return Err(Error::AlreadyExists(name)).context(hint);
@@ -161,13 +165,14 @@ pub fn run(args: Args) -> Result<ExitCode> {
         if !agrees(&format!("`{name}` already exists. Replace its key?"))? {
             bail!("nothing was changed");
         }
+        guard(&name, value.expose(), current.as_ref(), interactive)?;
         vault.update(&name, |entry| entry.value = value)?;
         eprintln!("Replaced the key of {name}");
         return Ok(ExitCode::SUCCESS);
     }
 
     // The key alone picks the provider only when no name was given.
-    let preset = match detected {
+    let mut preset = match detected {
         Some(found) if unnamed => Some(found),
         Some(found) if interactive => agrees(&format!(
             "This looks like a key for {}. Use it with {}?",
@@ -179,7 +184,9 @@ pub fn run(args: Args) -> Result<ExitCode> {
     if preset.is_none() && settings.url.is_none() && interactive {
         let address = ask("API address, e.g. https://api.acme.com (Enter to skip): ")?;
         if !address.is_empty() {
-            settings.url = Some(origin(&address)?);
+            let address = origin(&address)?;
+            preset = presets::at(&address);
+            settings.url = Some(address);
         }
     }
     let target = settings.target(preset.map(Preset::target));
@@ -189,6 +196,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
         .unwrap_or_else(|| env_from_name(&name));
     let address = target.as_ref().map(|target| target.base_url.clone());
 
+    guard(&name, value.expose(), target.as_ref(), interactive)?;
     vault.add(Entry::new(name.as_str(), value, env.as_str(), target)?)?;
     eprintln!("Saved {name} ({env})");
     match address {
@@ -209,6 +217,21 @@ fn ask(question: &str) -> Result<String> {
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer)?;
     Ok(answer.trim().to_owned())
+}
+
+/// Stops a key that is clearly one provider's from being sent to another.
+pub fn guard(name: &str, value: &str, target: Option<&Target>, interactive: bool) -> Result<()> {
+    let Some((owner, destination)) = presets::conflict(value, target) else {
+        return Ok(());
+    };
+    let problem = format!(
+        "this looks like a key for {}, but `{name}` sends it to {}",
+        owner.name, destination.base_url
+    );
+    if interactive && agrees(&format!("Careful: {problem}. Save it anyway?"))? {
+        return Ok(());
+    }
+    bail!("nothing was changed: {problem}")
 }
 
 fn agrees(question: &str) -> Result<bool> {

@@ -111,9 +111,19 @@ impl Form {
         if self.editing.is_none() && value.expose().is_empty() {
             return Err((Field::Value, "Paste the API key".into()));
         }
-        let env = self.env.text.trim().to_owned();
-        validate_env(&env).map_err(|error| (Field::Env, message(&error)))?;
         let target = self.target()?;
+        let env = match self.typed_provider() {
+            Some(preset) if !self.env_edited => preset.env.to_owned(),
+            _ => self.env.text.trim().to_owned(),
+        };
+        validate_env(&env).map_err(|error| (Field::Env, message(&error)))?;
+        if let Some((owner, destination)) = presets::conflict(value.expose(), target.as_ref()) {
+            let problem = format!(
+                "This looks like a key for {}, not for {}",
+                owner.name, destination.base_url
+            );
+            return Err((Field::Value, problem));
+        }
         Ok(match &self.editing {
             Some(_) => Request::Edit {
                 name,
@@ -140,6 +150,14 @@ impl Form {
         Ok(name)
     }
 
+    /// The provider of an address typed by hand, when no preset supplied the settings.
+    fn typed_provider(&self) -> Option<&'static Preset> {
+        self.base
+            .is_none()
+            .then(|| presets::at_root(self.url.text.trim()))
+            .flatten()
+    }
+
     fn target(&self) -> Result<Option<Target>, (Field, String)> {
         let url = self.url.text.trim();
         let header = self.header.text.trim();
@@ -150,7 +168,11 @@ impl Form {
                 Err((Field::Url, "Add a base URL, or clear the header".into()))
             };
         }
-        let mut target = self.base.clone().unwrap_or_else(|| Target {
+        let known = self.typed_provider().map(Preset::target);
+        let header_free = known
+            .as_ref()
+            .map_or(Auth::Bearer, |target| target.auth.clone());
+        let mut target = self.base.clone().or(known).unwrap_or_else(|| Target {
             base_url: String::new(),
             auth: Auth::Bearer,
             base_url_env: None,
@@ -158,7 +180,7 @@ impl Form {
         });
         url.clone_into(&mut target.base_url);
         target.auth = if header.is_empty() {
-            Auth::Bearer
+            header_free
         } else {
             Auth::Header(header.to_owned())
         };

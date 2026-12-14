@@ -101,7 +101,7 @@ keyp serve --env-file .env -- npm run dev
 
 ### Providers and custom APIs
 
-`openai`, `anthropic`, `google`, `openrouter`, `groq`, `mistral`, `deepseek`, `xai`, `github` and `stripe` are known: keyp has their variable name, API address and auth header. For a second key from one of them:
+`openai`, `anthropic`, `google`, `openrouter`, `groq`, `mistral`, `deepseek`, `xai`, `github`, `stripe` and `elevenlabs` are known: keyp has their variable name, API address and auth header. Giving one of those addresses, with `--url` or when asked, brings the same settings under any name, and keyp does not silently save a key that looks like one provider's for another. For a second key from one of them:
 
 ```sh
 keyp add openai-work --preset openai

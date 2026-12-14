@@ -1,3 +1,5 @@
+use url::Url;
+
 use crate::{Auth, Target};
 
 pub struct Preset {
@@ -112,6 +114,14 @@ pub const PRESETS: &[Preset] = &[
         None,
         "",
     ),
+    Preset {
+        name: "elevenlabs",
+        env: "ELEVENLABS_API_KEY",
+        base_url: "https://api.elevenlabs.io",
+        header: Some("xi-api-key"),
+        base_url_env: None,
+        base_path: "",
+    },
 ];
 
 pub fn find(name: &str) -> Option<&'static Preset> {
@@ -146,6 +156,32 @@ pub fn detect(value: &str) -> Option<&'static Preset> {
         .and_then(|(_, name)| find(name))
 }
 
+/// The provider an API address belongs to.
+pub fn at(address: &str) -> Option<&'static Preset> {
+    let origin = Url::parse(address).ok()?.origin();
+    PRESETS
+        .iter()
+        .find(|preset| Url::parse(preset.base_url).is_ok_and(|url| url.origin() == origin))
+}
+
+/// Like `at`, but only for a bare address; a longer one is left as typed.
+pub fn at_root(address: &str) -> Option<&'static Preset> {
+    Url::parse(address)
+        .ok()
+        .filter(|url| url.path() == "/" && url.query().is_none())?;
+    at(address)
+}
+
+/// A key that is clearly one provider's while `target` sends it to another: both, in that order.
+pub fn conflict(
+    value: &str,
+    target: Option<&Target>,
+) -> Option<(&'static Preset, &'static Preset)> {
+    let owner = detect(value)?;
+    let destination = at(&target?.base_url)?;
+    (owner.name != destination.name).then_some((owner, destination))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,6 +193,27 @@ mod tests {
         assert_eq!(detect("sk-proj-x").map(|p| p.name), Some("openai"));
         assert!(detect("sk-ambiguous").is_none());
         assert!(detect("whatever").is_none());
+    }
+
+    #[test]
+    fn providers_are_recognized_by_address() {
+        let name = |preset: Option<&'static Preset>| preset.map(|preset| preset.name);
+        assert_eq!(name(at("https://api.openai.com/v1")), Some("openai"));
+        assert_eq!(
+            name(at_root("https://api.elevenlabs.io")),
+            Some("elevenlabs")
+        );
+        assert!(at_root("https://api.openai.com/v1").is_none());
+        assert!(at("https://api.acme.com").is_none());
+    }
+
+    #[test]
+    fn only_another_providers_key_conflicts() {
+        let openai = find("openai").unwrap().target();
+        assert!(conflict("sk-ant-x", Some(&openai)).is_some());
+        assert!(conflict("sk-proj-x", Some(&openai)).is_none());
+        assert!(conflict("sk-ambiguous", Some(&openai)).is_none());
+        assert!(conflict("sk-ant-x", None).is_none());
     }
 
     #[test]

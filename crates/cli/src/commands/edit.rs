@@ -1,10 +1,11 @@
+use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
-use keyp_core::presets::Preset;
+use keyp_core::presets::{self, Preset};
 use keyp_core::{Auth, Target, validate_env};
 
-use super::add::Settings;
+use super::add::{Settings, guard};
 use crate::session;
 
 #[derive(clap::Args)]
@@ -28,7 +29,16 @@ pub fn run(args: Args) -> Result<ExitCode> {
     let mut vault = session::open()?;
     let current = vault.get(&args.name)?;
     let settings = &args.settings;
-    let preset = settings.preset()?;
+    // A new address of a known provider brings that provider's settings with it.
+    let preset = settings.preset()?.or_else(|| {
+        let found = settings.url.as_deref().and_then(presets::at_root)?;
+        let now = current
+            .target
+            .as_ref()
+            .and_then(|t| presets::at(&t.base_url));
+        now.is_none_or(|now| now.name != found.name)
+            .then_some(found)
+    });
     let env = settings
         .env
         .clone()
@@ -61,6 +71,11 @@ pub fn run(args: Args) -> Result<ExitCode> {
             )
         })
         .transpose()?;
+    if rotate || preset.is_some() || settings.url.is_some() {
+        let key = value.as_ref().unwrap_or(&current.value);
+        let interactive = !args.stdin && std::io::stdin().is_terminal();
+        guard(&args.name, key.expose(), target.as_ref(), interactive)?;
+    }
     vault.update(&args.name, |entry| {
         if let Some(value) = value {
             entry.value = value;

@@ -257,6 +257,7 @@ fn provider(preset: &'static str) -> &'static str {
         "xai" => "xAI",
         "github" => "GitHub",
         "stripe" => "Stripe",
+        "elevenlabs" => "ElevenLabs",
         other => other,
     }
 }

@@ -142,6 +142,68 @@ fn a_named_key_is_not_tied_to_a_provider_by_its_prefix() {
 }
 
 #[test]
+fn a_known_address_brings_its_providers_settings() {
+    let home = Home::new();
+    home.keyp(&["add", "openai", "--stdin"])
+        .write_stdin("sk-proj-test\n")
+        .assert()
+        .success();
+    home.keyp(&[
+        "add",
+        "11labs",
+        "--url",
+        "https://api.elevenlabs.io",
+        "--stdin",
+    ])
+    .write_stdin("sk_test-value\n")
+    .assert()
+    .success();
+    home.keyp(&["edit", "openai", "--url", "https://api.elevenlabs.io"])
+        .assert()
+        .failure()
+        .stderr(contains("looks like a key for openai"));
+    home.keyp(&["edit", "openai", "--stdin"])
+        .write_stdin("sk-ant-test\n")
+        .assert()
+        .failure()
+        .stderr(contains("nothing was changed"));
+    home.keyp(&["show", "openai"])
+        .assert()
+        .success()
+        .stdout("sk-proj-test\n");
+    home.keyp(&["add", "elevenlabs", "--stdin"])
+        .write_stdin("sk-proj-test\n")
+        .assert()
+        .failure()
+        .stderr(contains("looks like a key for openai"));
+    home.keyp(&[
+        "edit",
+        "openai",
+        "--url",
+        "https://api.elevenlabs.io",
+        "--stdin",
+    ])
+    .write_stdin("sk_other-value\n")
+    .assert()
+    .success();
+
+    let keys = home.list();
+    assert_eq!(keys.len(), 2);
+    for key in keys {
+        assert_eq!(key["env"], "ELEVENLABS_API_KEY");
+        assert_eq!(
+            key["target"],
+            json!({
+                "base_url": "https://api.elevenlabs.io",
+                "auth": {"header": "xi-api-key"},
+                "base_url_env": null,
+                "base_path": "",
+            })
+        );
+    }
+}
+
+#[test]
 fn rm_needs_confirmation_and_removes_all_or_nothing() {
     let home = Home::new();
     home.keyp(&["add", "1password"])
